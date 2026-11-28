@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -169,12 +170,12 @@
   function defaults(){
     return {
       w:{g:2,t:1},
-      ex:[{reps:10,sec:2,rest:60,warn:10},{reps:10,sec:2,rest:60,warn:10}],
-      c:{rest:60,warn:10}
+      ex:[{reps:10,sec:2,rest:60,warn:10,hum:3},{reps:10,sec:2,rest:60,warn:10,hum:3}],
+      c:{rest:60,warn:10,hum:3}
     };
   }
   /* [mínimo, máximo, paso]  — los pesos van de 0,5 en 0,5 */
-  var LIM={reps:[1,99,1],sec:[1,60,1],rest:[0,600,5],warn:[0,60,1],g:[0.5,20,0.5],t:[0.5,20,0.5]};
+  var LIM={reps:[1,99,1],sec:[1,60,1],rest:[0,600,5],warn:[0,60,1],hum:[0,60,1],g:[0.5,20,0.5],t:[0.5,20,0.5]};
   function clamp(k,v){
     var s=LIM[k][2];
     if(s<1) v=Math.round(v/s)*s;   /* redondea al paso (0,5) */
@@ -191,12 +192,12 @@
       if(raw){
         var o=JSON.parse(raw);
         [0,1].forEach(function(i){
-          ["reps","sec","rest","warn"].forEach(function(k){
+          ["reps","sec","rest","warn","hum"].forEach(function(k){
             var v=o&&o.ex&&o.ex[i]&&parseInt(o.ex[i][k],10);
             if(!isNaN(v)&&v!==undefined) c.ex[i][k]=clamp(k,v);
           });
         });
-        ["rest","warn"].forEach(function(k){
+        ["rest","warn","hum"].forEach(function(k){
           var v=o&&o.c&&parseInt(o.c[k],10);
           if(!isNaN(v)&&v!==undefined) c.c[k]=clamp(k,v);
         });
@@ -307,6 +308,28 @@
     go:function(){beep(1040,0.6)},
     done:function(){beep(660,0.2,0);beep(880,0.2,0.25);beep(1320,0.5,0.5)}
   };
+  /* Tono continuo (distinto de los pitidos sueltos) para los últimos 3 s del descanso */
+  var hum=null;
+  function steady(on){
+    if(on){
+      if(hum||muted||!ac) return;
+      var t=ac.currentTime, o=ac.createOscillator(), g=ac.createGain();
+      o.type="triangle"; o.frequency.value=988;
+      g.gain.setValueAtTime(0.0001,t);
+      g.gain.exponentialRampToValueAtTime(0.35,t+0.03);
+      o.connect(g); g.connect(ac.destination); o.start(t);
+      hum={o:o,g:g};
+    }else if(hum){
+      var h=hum, t2=ac.currentTime; hum=null;
+      h.g.gain.cancelScheduledValues(t2);
+      h.g.gain.setValueAtTime(Math.max(h.g.gain.value,0.0001),t2);
+      h.g.gain.exponentialRampToValueAtTime(0.0001,t2+0.06);
+      h.o.stop(t2+0.08);
+    }
+  }
+  document.addEventListener("visibilitychange",function(){
+    if(document.visibilityState!=="visible") steady(false);
+  });
 
   /* ---------- Lógica ---------- */
   function cx(){ return cfg.ex[st.ex]||cfg.ex[0]; }
@@ -395,15 +418,19 @@
   }
 
   function tick(now){
+    var want=false;
     if(st.running){
       st.t+=(now-last)/1000;
       while(st.running && st.t>=dur()){ var over=st.t-dur(); advance(); st.t=over; }
       if(st.running && (st.phase==="rest"||st.phase==="solo")){
         var rc=restCfg();
         var r=Math.ceil(rc.rest-st.t-0.0001);
-        if(rc.warn>0 && r<=rc.warn && r>0 && r!==lastRest){ lastRest=r; S.tick(); }
+        var n=rc.hum;   /* últimos segundos: tono continuo (ajustable) */
+        if(n>0 && r>0 && r<=n) want=true;
+        else if(rc.warn>0 && r<=rc.warn && r>0 && r!==lastRest){ lastRest=r; S.tick(); }
       }
     }
+    steady(want&&!muted);
     last=now; render(); requestAnimationFrame(tick);
   }
 
@@ -436,11 +463,13 @@
     {k:"reps",l:"Repeticiones",u:""},
     {k:"sec",l:"Tiempo por repetición (subida y bajada)",u:"s"},
     {k:"rest",l:"Descanso entre series",u:"s"},
-    {k:"warn",l:"Aviso sonoro antes de acabar el descanso",u:"s"}
+    {k:"warn",l:"Aviso sonoro antes de acabar el descanso",u:"s"},
+    {k:"hum",l:"Tono continuo antes de acabar el descanso",u:"s"}
   ];
   var CFIELDS=[
     {k:"rest",l:"Descanso central (entre ejercicios y pestaña Descanso)",u:"s"},
-    {k:"warn",l:"Aviso sonoro antes de acabar el descanso",u:"s"}
+    {k:"warn",l:"Aviso sonoro antes de acabar el descanso",u:"s"},
+    {k:"hum",l:"Tono continuo antes de acabar el descanso",u:"s"}
   ];
   var uid=0;
 
