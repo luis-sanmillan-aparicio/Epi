@@ -393,7 +393,10 @@
     /* Descanso entre ejercicios (acabadas las series del golfista): se ilumina la pestaña Descanso */
     var between=st.phase==="rest"&&st.set>=SETS;
     $("ex").textContent=solo?"Descanso":e.n;
-    $("exsub").textContent=solo?"Cuenta atrás de "+fmt(cfg.c.rest):wt(st.ex);
+    var sub=wt(st.ex);
+    if(solo) sub="Cuenta atrás de "+fmt(cfg.c.rest);
+    else if(st.phase==="rest") sub=(between?"Descanso entre ejercicios · ":"Descanso entre series · ")+fmt(restCfg().rest);
+    $("exsub").textContent=sub;
     $("w0").textContent=wt(0);
     $("w1").textContent=wt(1);
     $("tab0").className="tab"+(act&&!between&&st.ex===0?" on":"");
